@@ -1,6 +1,19 @@
-<html>
-<style>
-   div{min-height:1em;}
-</style>
-<body>name: Build XAUUSD AI Android APK<br/><br/>on:<br/>  push:<br/>    branches:<br/>      - main<br/>  workflow_dispatch:<br/><br/>jobs:<br/>  build:<br/>    runs-on: ubuntu-latest<br/>    steps:<br/>      - name: Checkout<br/>        uses: actions/checkout@v4<br/><br/>      - name: Setup JDK 17<br/>        uses: actions/setup-java@v4<br/>        with:<br/>          distribution: temurin<br/>          java-version: 17<br/><br/>      - name: Setup Gradle 8.7<br/>        uses: gradle/actions/setup-gradle@v4<br/>        with:<br/>          gradle-version: 8.7<br/><br/>      - name: Build Debug APK<br/>        shell: bash<br/>        run: |<br/>          set -e<br/>          SDK_DIR=&quot;${ANDROID_HOME:-$ANDROID_SDK_ROOT}&quot;<br/>          sudo mkdir -p &quot;$SDK_DIR/licenses&quot;<br/>          echo &quot;8933bad161af4178b1185d1a37fbf41ea5269c55&quot; | sudo tee &quot;$SDK_DIR/licenses/android-sdk-license&quot; &gt; /dev/null<br/>          echo &quot;d56f5187479451eabf01fb78af6dfcb131a6481e&quot; | sudo tee -a &quot;$SDK_DIR/licenses/android-sdk-license&quot; &gt; /dev/null<br/>          echo &quot;24333f8a63b6825ea9c5514f83c2829b004d1fee&quot; | sudo tee -a &quot;$SDK_DIR/licenses/android-sdk-license&quot; &gt; /dev/null<br/>          echo &quot;84831b9409646a918e30573bab4c9c91346d8abd&quot; | sudo tee &quot;$SDK_DIR/licenses/android-sdk-preview-license&quot; &gt; /dev/null<br/><br/>          ZIP_FILE=$(ls -t *v6*.zip *FINAL*.zip *CLEAN*.zip *.zip 2&gt;/dev/null | head -n 1 || true)<br/>          if [ -n &quot;$ZIP_FILE&quot; ]; then<br/>            echo &quot;ZIP topildi: $ZIP_FILE&quot;<br/>            rm -rf build_app<br/>            mkdir -p build_app<br/>            unzip -q -o &quot;$ZIP_FILE&quot; -d build_app<br/>            PROJ_DIR=$(dirname &quot;$(find build_app -name &#39;settings.gradle.kts&#39; | head -n 1)&quot;)<br/>            cd &quot;$PROJ_DIR&quot;<br/>          else<br/>            SETTINGS_PATH=$(find . -maxdepth 3 -name &#39;settings.gradle.kts&#39; | head -n 1 || true)<br/>            if [ -z &quot;$SETTINGS_PATH&quot; ]; then<br/>              echo &quot;XATO: Repozitoriyada .zip fayl ham, settings.gradle.kts ham topilmadi!&quot;<br/>              ls -la<br/>              exit 1<br/>            fi<br/>            cd &quot;$(dirname &quot;$SETTINGS_PATH&quot;)&quot;<br/>          fi<br/><br/>          if ! gradle assembleDebug --no-daemon --console=plain &gt; build.log 2&gt;&amp;1; then<br/>            echo &quot;========== ANIQ XATO SABABI ==========&quot;<br/>            grep -E &quot;e: |ERROR:|FAILURE:|What went wrong|Caused by:|Execution failed&quot; -A 4 build.log | tail -n 45 || tail -n 50 build.log<br/>            exit 1<br/>          fi<br/>          mkdir -p &quot;$GITHUB_WORKSPACE/apk_out&quot;<br/>          cp app/build/outputs/apk/debug/app-debug.apk &quot;$GITHUB_WORKSPACE/apk_out/XAUUSD_AI_Obsidian_v6.apk&quot;<br/>          echo &quot;APK MUVAFFAQIYATLI YIGILDI!&quot;<br/><br/>      - name: Upload APK<br/>        uses: actions/upload-artifact@v4<br/>        with:<br/>          name: XAUUSD_AI_Obsidian_v6_APK<br/>          path: apk_out/XAUUSD_AI_Obsidian_v6.apk<br/></body>
-</html>
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - run: rm -rf s && mkdir -p s && Z=$(ls -t *.zip 2>/dev/null | head -n 1) && (test -n "$Z"  (echo NO_ZIP && ls -la && exit 1)) && unzip -q -o "$Z" -d s && D=$(dirname "$(find s -name settings.gradle.kts | head -n 1)") && cd "$D" && (yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1  true) && (gradle assembleDebug --no-daemon --console=plain >/tmp/g.log 2>&1 || (tail -n 45 /tmp/g.log && exit 1)) && mkdir -p "$GITHUB_WORKSPACE/out" && cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/XAUUSD_AI_v6.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XAUUSD_AI_v6_APK
+          path: out/XAUUSD_AI_v6.apk
