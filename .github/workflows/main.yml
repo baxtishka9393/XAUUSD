@@ -1,6 +1,19 @@
-<html>
-<style>
-   div{min-height:1em;}
-</style>
-<body>name: Build XAUUSD AI Android APK<br/><br/>on:<br/>  push:<br/>    branches:<br/>      - main<br/>  workflow_dispatch:<br/><br/>jobs:<br/>  build-apk:<br/>    runs-on: ubuntu-latest<br/>    steps:<br/>      - name: Checkout code<br/>        uses: actions/checkout@v4<br/><br/>      - name: Set up JDK 17<br/>        uses: actions/setup-java@v4<br/>        with:<br/>          distribution: &#39;temurin&#39;<br/>          java-version: &#39;17&#39;<br/><br/>      - name: Setup Gradle 8.7<br/>        uses: gradle/actions/setup-gradle@v4<br/>        with:<br/>          gradle-version: &#39;8.7&#39;<br/><br/>      - name: Auto-Prepare and Build Debug APK<br/>        shell: bash<br/>        run: |<br/>          set -e<br/>          ZIP_FILE=$(find . -maxdepth 3 -iname &quot;*CLEAN*.zip&quot; | head -n 1 || true)<br/>          if [ -z &quot;$ZIP_FILE&quot; ]; then<br/>            ZIP_FILE=$(find . -maxdepth 3 -iname &quot;*APK*.zip&quot; | head -n 1 || true)<br/>          fi<br/>          if [ -n &quot;$ZIP_FILE&quot; ]; then<br/>            echo &quot;ZIP topildi - $ZIP_FILE&quot;<br/>            rm -rf build_src<br/>            mkdir -p build_src<br/>            unzip -o &quot;$ZIP_FILE&quot; -d build_src<br/>            SETTINGS_PATH=$(find build_src -name &quot;settings.gradle.kts&quot; | head -n 1)<br/>            cd &quot;$(dirname &quot;$SETTINGS_PATH&quot;)&quot;<br/>          else<br/>            SETTINGS_PATH=$(find . -name &quot;settings.gradle.kts&quot; | head -n 1)<br/>            if [ -z &quot;$SETTINGS_PATH&quot; ]; then<br/>              echo &quot;XATO - settings.gradle.kts yoki ZIP topilmadi&quot;<br/>              ls -la<br/>              exit 1<br/>            fi<br/>            cd &quot;$(dirname &quot;$SETTINGS_PATH&quot;)&quot;<br/>          fi<br/>          echo &quot;Loyiha papkasi - $(pwd)&quot;<br/>          ls -la<br/>          yes | &quot;$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager&quot; --licenses &gt; /dev/null 2&gt;&amp;1 || true<br/>          gradle assembleDebug --no-daemon --console=plain<br/>          mkdir -p &quot;$GITHUB_WORKSPACE/apk_out&quot;<br/>          cp app/build/outputs/apk/debug/app-debug.apk &quot;$GITHUB_WORKSPACE/apk_out/XAUUSD_AI_Obsidian_v5.apk&quot;<br/><br/>      - name: Upload APK Artifact<br/>        uses: actions/upload-artifact@v4<br/>        with:<br/>          name: XAUUSD_AI_Obsidian_v5_APK<br/>          path: apk_out/XAUUSD_AI_Obsidian_v5.apk<br/></body>
-</html>
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - run: rm -rf s && mkdir -p s && unzip -o "$(ls -t *CLEAN*.zip 2>/dev/null | head -n 1)" -d s && cd s && gradle assembleDebug --no-daemon --console=plain
+      - uses: actions/upload-artifact@v4
+        with:
+          name: XAUUSD_AI_Obsidian_v5_APK
+          path: s/app/build/outputs/apk/debug/app-debug.apk
