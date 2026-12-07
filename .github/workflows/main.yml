@@ -1,59 +1,1643 @@
-name: Build XAUUSD AI Android APK
+[07.12.2026 18:43] -: import os
 
-on:
-  push:
-    branches: [ main ]
-  workflow_dispatch:
+ROOT = "v6_app"
 
-jobs:
-  build-apk:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+def write_file(rel_path, content):
+    full_path = os.path.join(ROOT, rel_path)
+    os.makedirs(os.path.dirname(full_path), exist_ok=True)
+    with open(full_path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(content.lstrip("\n"))
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: 'temurin'
-          java-version: '17'
+write_file("settings.gradle.kts", r'''
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "XAUUSD_AI_v6"
+include(":app")
+''')
 
-      - name: Setup Gradle 8.7
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
+write_file("build.gradle.kts", r'''
+plugins {
+    id("com.android.application") version "8.4.2" apply false
+    id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+}
+''')
 
-      - name: Auto-Prepare and Build Debug APK
-        run: |
-          ZIP_FILE=$(find . -maxdepth 2 -iname "*CLEAN*.zip" | head -n 1)
-          if [ -z "$ZIP_FILE" ]; then
-            ZIP_FILE=$(find . -maxdepth 2 -iname "*APK*.zip" | head -n 1)
-          fi
-          if [ -n "$ZIP_FILE" ]; then
-            echo "ZIP topildi: $ZIP_FILE — avtomatik ochilmoqda..."
-            rm -rf build_src
-            mkdir -p build_src
-            unzip -o "$ZIP_FILE" -d build_src
-            SETTINGS_PATH=$(find build_src -name "settings.gradle.kts" | head -n 1)
-            cd "$(dirname "$SETTINGS_PATH")"
-          else
-            SETTINGS_PATH=$(find . -name "settings.gradle.kts" | head -n 1)
-            if [ -z "$SETTINGS_PATH" ]; then
-              echo "XATO: settings.gradle.kts yoki ZIP topilmadi!"
-              ls -la
-              exit 1
-            fi
-            cd "$(dirname "$SETTINGS_PATH")"
-          fi
+write_file("gradle.properties", r'''
+org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+android.useAndroidX=true
+android.enableJetifier=true
+''')
 
-          echo "Loyiha papkasi: $(pwd)"
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-          gradle assembleDebug --no-daemon --console=plain
-          mkdir -p "$GITHUB_WORKSPACE/apk_out"
-          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/apk_out/XAUUSD_AI_Obsidian_v5.apk"
+write_file("app/build.gradle.kts", r'''
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: XAUUSD_AI_Obsidian_v5_APK
-          path: apk_out/XAUUSD_AI_Obsidian_v5.apk
+android {
+    namespace = "uz.xauusd.aibrain"
+    compileSdk = 34
+
+    defaultConfig {
+        applicationId = "uz.xauusd.aibrain"
+        minSdk = 24
+        targetSdk = 34
+        versionCode = 6
+        versionName = "6.0"
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = false
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.13.1")
+    implementation("androidx.appcompat:appcompat:1.7.0")
+}
+''')
+
+write_file("app/src/main/AndroidManifest.xml", r'''
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="obsidian" />
+        </intent>
+        <package android:name="md.obsidian" />
+    </queries>
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/ic_app_launcher"
+        android:roundIcon="@drawable/ic_app_launcher"
+        android:label="XAUUSD AI v6"
+        android:theme="@style/AppTheme"
+        android:usesCleartextTraffic="true">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".SignalMonitorService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+</manifest>
+''')
+[07.12.2026 18:43] -: write_file("app/src/main/res/values/styles.xml", r'''
+<resources>
+    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="android:windowBackground">#070B12</item>
+        <item name="android:statusBarColor">#070B12</item>
+        <item name="android:navigationBarColor">#070B12</item>
+    </style>
+</resources>
+''')
+
+write_file("app/src/main/res/drawable/ic_app_launcher.xml", r'''
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#0B1220" android:pathData="M0,0h108v108h-108z"/>
+    <path android:fillColor="#F5B942" android:pathData="M24,74 L44,46 L60,58 L84,28 L84,38 L60,68 L44,56 L24,84 Z"/>
+    <path android:fillColor="#16C784" android:pathData="M72,26 L88,26 L88,42 Z"/>
+</vector>
+''')
+
+write_file("app/src/main/res/drawable/ic_notif.xml", r'''
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path android:fillColor="#FFFFFF" android:pathData="M3,17 L9,11 L13,15 L21,7 L21,11 L13,19 L9,15 L3,21 Z"/>
+</vector>
+''')
+
+write_file("app/src/main/java/uz/xauusd/aibrain/AppCore.kt", r'''
+package uz.xauusd.aibrain
+
+import android.content.Context
+import android.content.SharedPreferences
+import android.os.Environment
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.File
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.*
+import kotlin.math.*
+
+data class Candle(
+    val time: Long,
+    val open: Double,
+    val high: Double,
+    val low: Double,
+    val close: Double,
+    val volume: Double,
+    val buyVol: Double,
+    val sellVol: Double,
+    val delta: Double
+)
+
+data class FvgZone(
+    val type: String, val top: Double, val bottom: Double, val mid: Double,
+    val time: Long, val quality: Int, val volX: Double, val status: String
+)
+
+data class ImpulsePoint(
+    val type: String, val top: Double, val bottom: Double, val mid: Double,
+    val time: Long, val strength: Double, val volX: Double, val quality: Int
+)
+
+data class CalEvent(
+    val id: String, val title: String, val impact: String,
+    val tsSec: Long, val timeUz: String, val forecast: String
+)
+
+data class BankItem(val bank: String, val bias: String, val headline: String, val link: String)
+
+data class NewsItem(val title: String, val link: String, val highImpact: Boolean)
+
+data class LockedSignal(
+    val id: String, val timeframe: String, val barTime: Long, val timeStr: String,
+    val action: String, val confidence: Int, val entry: Double, val extremePrice: Double,
+    val sl: Double, val tp: Double, val slDist: Double, val tpDist: Double, val rr: Double,
+    val reason: String, val supporting: List<String>, var status: String
+)
+
+data class InAppNotif(val id: String, val type: String, val title: String, val message: String, val time: String)
+
+object AppStore {
+    val SUPPORTED_TF = listOf("1m", "3m", "5m", "15m", "30m", "1h", "4h", "1d")
+    val HTF_MAP = mapOf(
+        "1m" to "15m", "3m" to "15m", "5m" to "1h", "15m" to "1h",
+        "30m" to "4h", "1h" to "4h", "4h" to "1d", "1d" to "1d"
+    )
+    val TF_SECONDS = mapOf(
+        "1m" to 60L, "3m" to 180L, "5m" to 300L, "15m" to 900L,
+        "30m" to 1800L, "1h" to 3600L, "4h" to 14400L, "1d" to 86400L
+    )
+
+    private var prefs: SharedPreferences? = null
+    @Volatile var appContext: Context? = null
+
+    // Config
+    @Volatile var timeframe: String = "5m"
+    @Volatile var vaultName: String = "ObsidianVault"
+    @Volatile var vaultPath: String = "/storage/emulated/0/Documents/ObsidianVault"
+[07.12.2026 18:43] -: @Volatile var geminiKey: String = ""
+    @Volatile var minScore: Double = 60.0
+    @Volatile var rrRatio: Double = 3.5
+    @Volatile var slAtrCap: Double = 1.15
+    @Volatile var maxChaseAtr: Double = 0.65
+    @Volatile var newsAlertMin: Int = 15
+    @Volatile var tgToken: String = ""
+    @Volatile var tgChatId: String = ""
+
+    // Live State
+    @Volatile var statusText: String = "Bozorga ulanmoqda..."
+    @Volatile var lastUpdate: String = "—"
+    @Volatile var liveSpotPrice: Double = 0.0
+    @Volatile var priceSource: String = "Ulanmoqda..."
+    @Volatile var loadedTf: String = ""
+    @Volatile var obsidianSyncStatus: String = "Sinxronlanmagan"
+    @Volatile var obsidianSavedDir: String = ""
+
+    @Volatile var candles: List<Candle> = emptyList()
+    @Volatile var htfCandles: List<Candle> = emptyList()
+    @Volatile var bidPct: Double = 50.0
+    @Volatile var askPct: Double = 50.0
+    @Volatile var bidWall: Double = 0.0
+    @Volatile var askWall: Double = 0.0
+
+    @Volatile var dxyPrice: Double = 0.0
+    @Volatile var dxyChg: Double = 0.0
+    @Volatile var dxyImpact: String = "NEUTRAL"
+    @Volatile var dxyNote: String = "Yuklanmoqda..."
+    @Volatile var dxyCloses: List<Double> = emptyList()
+
+    @Volatile var us10yVal: Double = 0.0
+    @Volatile var us10yImpact: String = "NEUTRAL"
+    @Volatile var us10yNote: String = "Yuklanmoqda..."
+
+    @Volatile var bankBias: String = "NEUTRAL"
+    @Volatile var bankBuyCount: Int = 0
+    @Volatile var bankSellCount: Int = 0
+    @Volatile var bankItems: List<BankItem> = emptyList()
+    @Volatile var newsItems: List<NewsItem> = emptyList()
+    @Volatile var calEvents: List<CalEvent> = emptyList()
+
+    @Volatile var lastEvalJson: JSONObject = JSONObject()
+    @Volatile var activeTrade: LockedSignal? = null
+
+    val weights = Collections.synchronizedMap(linkedMapOf(
+        "Multi_TF_Trend_Structure" to 2.0,
+        "Verified_FVG_Zone" to 1.9,
+        "Impulse_Origin_Point" to 1.9,
+        "SMC_Extreme_Liquidity_Sweep" to 1.8,
+        "Fundamental_Macro_Engine" to 1.8,
+        "DXY_US10Y_Correlation" to 1.7,
+        "Volume_Accumulation_CVD" to 1.6,
+        "Orderbook_Limit_Absorption" to 1.5,
+        "Bull_Bear_Power_Delta" to 1.4,
+        "Quant_Math_ZScore_Reg" to 1.4,
+        "Fakeout_Trap_Filter" to 1.5,
+        "Price_Action_RSI_MACD" to 1.2
+    ))
+    val winsMap = Collections.synchronizedMap(mutableMapOf<String, Int>())
+    val lossMap = Collections.synchronizedMap(mutableMapOf<String, Int>())
+    val lockedSignals = Collections.synchronizedList(mutableListOf<LockedSignal>())
+    val lastSideByTf = Collections.synchronizedMap(mutableMapOf<String, LockedSignal>())
+    val notifications = Collections.synchronizedList(mutableListOf<InAppNotif>())
+    val notifiedNewsIds = Collections.synchronizedSet(mutableSetOf<String>())
+
+    fun safeD(v: Double): Double = if (v.isNaN() || v.isInfinite()) 0.0 else round(v * 100.0) / 100.0
+    fun safe3(v: Double): Double = if (v.isNaN() || v.isInfinite()) 0.0 else round(v * 1000.0) / 1000.0
+
+    fun nowUz(): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        sdf.timeZone = TimeZone.getTimeZone("GMT+5")
+        return sdf.format(Date())
+    }
+
+    @Synchronized
+    fun init(ctx: Context) {
+        if (prefs != null) return
+        appContext = ctx.applicationContext
+        prefs = ctx.applicationContext.getSharedPreferences("xauusd_v6_prefs", Context.MODE_PRIVATE)
+        val p = prefs!!
+        timeframe = p.getString("timeframe", "5m") ?: "5m"
+        if (timeframe !in SUPPORTED_TF) timeframe = "5m"
+        vaultName = p.getString("vaultName", "ObsidianVault") ?: "ObsidianVault"
+        vaultPath = p.getString("vaultPath", "/storage/emulated/0/Documents/ObsidianVault")
+            ?: "/storage/emulated/0/Documents/ObsidianVault"
+[07.12.2026 18:43] -: geminiKey = p.getString("geminiKey", "") ?: ""
+        minScore = p.getFloat("minScore", 60.0f).toDouble()
+        rrRatio = p.getFloat("rrRatio", 3.5f).toDouble()
+        slAtrCap = p.getFloat("slAtrCap", 1.15f).toDouble()
+        maxChaseAtr = p.getFloat("maxChaseAtr", 0.65f).toDouble()
+        newsAlertMin = p.getInt("newsAlertMin", 15)
+        tgToken = p.getString("tgToken", "") ?: ""
+        tgChatId = p.getString("tgChatId", "") ?: ""
+
+        loadSavedSignals()
+        syncObsidianFiles()
+    }
+
+    @Synchronized
+    fun setTimeframe(tf: String) {
+        if (tf !in SUPPORTED_TF) return
+        timeframe = tf
+        statusText = "Yuklanmoqda [${tf.uppercase()}]..."
+        prefs?.edit()?.putString("timeframe", tf)?.apply()
+    }
+
+    @Synchronized
+    fun updateConfigFromJson(raw: String) {
+        try {
+            val j = JSONObject(raw)
+            if (j.has("vaultName")) vaultName = j.optString("vaultName", vaultName).trim().ifEmpty { "ObsidianVault" }
+            if (j.has("vaultPath")) vaultPath = j.optString("vaultPath", vaultPath).trim()
+            if (j.has("geminiKey")) geminiKey = j.optString("geminiKey", geminiKey).trim()
+            if (j.has("minScore")) minScore = j.optDouble("minScore", minScore).coerceIn(35.0, 95.0)
+            if (j.has("rrRatio")) rrRatio = j.optDouble("rrRatio", rrRatio).coerceIn(1.5, 10.0)
+            if (j.has("slAtrCap")) slAtrCap = j.optDouble("slAtrCap", slAtrCap).coerceIn(0.5, 3.0)
+            if (j.has("maxChaseAtr")) maxChaseAtr = j.optDouble("maxChaseAtr", maxChaseAtr).coerceIn(0.2, 2.5)
+            if (j.has("newsAlertMin")) newsAlertMin = j.optInt("newsAlertMin", newsAlertMin).coerceIn(5, 60)
+            if (j.has("tgToken")) tgToken = j.optString("tgToken", tgToken).trim()
+            if (j.has("tgChatId")) tgChatId = j.optString("tgChatId", tgChatId).trim()
+
+            prefs?.edit()?.apply {
+                putString("vaultName", vaultName)
+                putString("vaultPath", vaultPath)
+                putString("geminiKey", geminiKey)
+                putFloat("minScore", minScore.toFloat())
+                putFloat("rrRatio", rrRatio.toFloat())
+                putFloat("slAtrCap", slAtrCap.toFloat())
+                putFloat("maxChaseAtr", maxChaseAtr.toFloat())
+                putInt("newsAlertMin", newsAlertMin)
+                putString("tgToken", tgToken)
+                putString("tgChatId", tgChatId)
+                apply()
+            }
+            syncObsidianFiles()
+        } catch (_: Exception) {}
+    }
+
+    fun addNotif(type: String, title: String, message: String) {
+        val n = InAppNotif("n_${System.currentTimeMillis()}_${notifications.size}", type, title, message, nowUz())
+        synchronized(notifications) {
+            notifications.add(0, n)
+            while (notifications.size > 35) notifications.removeAt(notifications.lastIndex)
+        }
+    }
+
+    private fun saveLockedSignals() {
+        try {
+            val arr = JSONArray()
+            synchronized(lockedSignals) {
+                for (s in lockedSignals.take(40)) {
+                    arr.put(JSONObject().apply {
+                        put("id", s.id); put("tf", s.timeframe); put("bt", s.barTime); put("ts", s.timeStr)
+                        put("act", s.action); put("conf", s.confidence); put("ent", s.entry); put("ext", s.extremePrice)
+                        put("sl", s.sl); put("tp", s.tp); put("sld", s.slDist); put("tpd", s.tpDist); put("rr", s.rr)
+                        put("rsn", s.reason); put("st", s.status)
+                    })
+                }
+            }
+            prefs?.edit()?.putString("locked_signals_v6", arr.toString())?.apply()
+        } catch (_: Exception) {}
+    }
+
+    private fun loadSavedSignals() {
+        try {
+            val raw = prefs?.getString("locked_signals_v6", "") ?: ""
+[07.12.2026 18:43] -: if (raw.isEmpty()) return
+            val arr = JSONArray(raw)
+            synchronized(lockedSignals) {
+                lockedSignals.clear()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    val s = LockedSignal(
+                        o.optString("id"), o.optString("tf", "5m"), o.optLong("bt"), o.optString("ts"),
+                        o.optString("act"), o.optInt("conf"), o.optDouble("ent"), o.optDouble("ext"),
+                        o.optDouble("sl"), o.optDouble("tp"), o.optDouble("sld"), o.optDouble("tpd"),
+                        o.optDouble("rr", 3.5), o.optString("rsn"), emptyList(), o.optString("st", "FAOL")
+                    )
+                    lockedSignals.add(s)
+                    if (!lastSideByTf.containsKey(s.timeframe)) lastSideByTf[s.timeframe] = s
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun lockSignal(sig: LockedSignal) {
+        synchronized(lockedSignals) {
+            lockedSignals.add(0, sig)
+            while (lockedSignals.size > 60) lockedSignals.removeAt(lockedSignals.lastIndex)
+        }
+        lastSideByTf[sig.timeframe] = sig
+        activeTrade = sig
+        saveLockedSignals()
+        syncObsidianFiles(appendSignal = sig)
+    }
+
+    fun recordOutcome(sig: LockedSignal, outcome: String) {
+        sig.status = outcome
+        for (k in sig.supporting) {
+            val cur = weights[k] ?: continue
+            if (outcome == "WIN") {
+                weights[k] = min(3.0, safeD(cur + 0.08))
+                winsMap[k] = (winsMap[k] ?: 0) + 1
+            } else {
+                weights[k] = max(0.3, safeD(cur - 0.10))
+                lossMap[k] = (lossMap[k] ?: 0) + 1
+            }
+        }
+        saveLockedSignals()
+        syncObsidianFiles(outcomeNote = "[${nowUz()}] [${sig.timeframe.uppercase()}] ${sig.action} (${outcome}) @ ${sig.entry}")
+    }
+
+    fun resolveObsidianDir(): File? {
+        val candidates = mutableListOf<File>()
+        if (vaultPath.isNotBlank()) candidates.add(File(vaultPath, "XAUUSD_AI_Brain"))
+        val docs = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS)
+        if (docs != null) candidates.add(File(File(docs, vaultName), "XAUUSD_AI_Brain"))
+        appContext?.getExternalFilesDir(null)?.let { candidates.add(File(it, "XAUUSD_AI_Brain")) }
+
+        for (dir in candidates) {
+            try {
+                if (!dir.exists()) dir.mkdirs()
+                val probe = File(dir, ".write_test")
+                probe.writeText("ok")
+                probe.delete()
+                return dir
+            } catch (_: Exception) {}
+        }
+        return null
+    }
+
+    fun syncObsidianFiles(appendSignal: LockedSignal? = null, outcomeNote: String? = null): String {
+        val dir = resolveObsidianDir()
+        if (dir == null) {
+            obsidianSyncStatus = "Xotira ruxsati kerak (Obsidian tugmasidan ruxsat bering)"
+            return obsidianSyncStatus
+        }
+        obsidianSavedDir = dir.absolutePath
+        try {
+            val home = File(dir, "00_Bosh_Sahifa.md")
+            home.writeText(
+                "# XAU/USD AI & Obsidian Savdo Miyasi (v6.0)\n\n" +
+                "- Oxirgi yangilanish: ${nowUz()} (UTC+5)\n" +
+                "- Jonli Spot Narx: ${safeD(liveSpotPrice)} ($priceSource)\n" +
+                "- [FXStreet XAU/USD](https://www.fxstreet.com/rates-charts/xauusd)\n" +
+                "- [[01_Strategiyalar_Bazasi]]\n" +
+                "- [[02_Signal_Jurnali]]\n" +
+                "- [[03_AI_Xotira_va_Darslar]]\n"
+            )
+
+            val sb = StringBuilder("# Strategiyalar Bazasi (v6.0)\n\n| Modul | Vazn | Win | Loss |\n| :--- | :---: | :---: | :---: |\n")
+            synchronized(weights) {
+                for ((k, v) in weights) {
+                    sb.append("| $k | ${safeD(v)} | ${winsMap[k] ?: 0} | ${lossMap[k] ?: 0} |\n")
+                }
+            }
+            File(dir, "01_Strategiyalar_Bazasi.md").writeText(sb.toString())
+[07.12.2026 18:43] -: val journal = File(dir, "02_Signal_Jurnali.md")
+            if (!journal.exists()) journal.writeText("# XAU/USD Muhrlangan No-Repaint Signallar\n\n")
+            if (appendSignal != null) {
+                journal.appendText(
+                    "\n## [${appendSignal.timeStr}] [${appendSignal.timeframe.uppercase()}] ${appendSignal.action} @ ${appendSignal.entry}\n" +
+                    "- KIRISH: ${appendSignal.entry} | SL (Kichik): ${appendSignal.sl} | YAGONA TP: ${appendSignal.tp} (1:${appendSignal.rr})\n" +
+                    "- Izoh: ${appendSignal.reason}\n"
+                )
+            }
+
+            val lessons = File(dir, "03_AI_Xotira_va_Darslar.md")
+            if (!lessons.exists()) {
+                lessons.writeText("# AI Xotira va Darslar\n\n- Faqat ishonchli FVG, Impuls va Tub/Tepa nuqtalarida kirish.\n")
+            }
+            if (outcomeNote != null) lessons.appendText("- $outcomeNote\n")
+
+            obsidianSyncStatus = "Ulangan ✓ (${dir.absolutePath})"
+        } catch (e: Exception) {
+            obsidianSyncStatus = "Xato: ${e.message}"
+        }
+        return obsidianSyncStatus
+    }
+
+    fun buildStateJson(): String {
+        val root = JSONObject()
+        root.put("status", statusText)
+        root.put("lastUpdate", lastUpdate)
+        root.put("timeframe", timeframe)
+        root.put("loadedTf", loadedTf)
+        root.put("price", safeD(liveSpotPrice))
+        root.put("priceSource", priceSource)
+        root.put("obsidianStatus", obsidianSyncStatus)
+        root.put("obsidianSavedDir", obsidianSavedDir)
+        root.put("vaultName", vaultName)
+        root.put("vaultPath", vaultPath)
+
+        // Config
+        root.put("config", JSONObject().apply {
+            put("vaultName", vaultName); put("vaultPath", vaultPath); put("geminiKey", geminiKey)
+            put("minScore", minScore); put("rrRatio", rrRatio); put("slAtrCap", slAtrCap)
+            put("maxChaseAtr", maxChaseAtr); put("newsAlertMin", newsAlertMin)
+            put("tgToken", tgToken); put("tgChatId", tgChatId)
+        })
+
+        // Candles (last 90)
+        val cArr = JSONArray()
+        for (c in candles.takeLast(90)) {
+            cArr.put(JSONObject().apply {
+                put("t", c.time); put("o", safeD(c.open)); put("h", safeD(c.high))
+                put("l", safeD(c.low)); put("c", safeD(c.close)); put("v", safeD(c.volume))
+                put("d", safeD(c.delta))
+            })
+        }
+        root.put("candles", cArr)
+
+        // DXY & US10Y & Orderbook
+        root.put("dxy", JSONObject().apply {
+            put("price", safe3(dxyPrice)); put("chg", safeD(dxyChg))
+            put("impact", dxyImpact); put("note", dxyNote)
+        })
+        root.put("us10y", JSONObject().apply {
+            put("val", safe3(us10yVal)); put("impact", us10yImpact); put("note", us10yNote)
+        })
+        root.put("orderbook", JSONObject().apply {
+            put("bidPct", safeD(bidPct)); put("askPct", safeD(askPct))
+            put("bidWall", safeD(bidWall)); put("askWall", safeD(askWall))
+        })
+
+        // Evaluation
+        root.put("eval", lastEvalJson)
+
+        // Active trade
+        val act = activeTrade
+        if (act != null && act.timeframe == timeframe) {
+            root.put("activeTrade", JSONObject().apply {
+                put("id", act.id); put("tf", act.timeframe); put("time", act.timeStr)
+                put("action", act.action); put("conf", act.confidence)
+                put("entry", safeD(act.entry)); put("extreme", safeD(act.extremePrice))
+                put("sl", safeD(act.sl)); put("tp", safeD(act.tp))
+                put("slDist", safeD(act.slDist)); put("tpDist", safeD(act.tpDist))
+                put("rr", safeD(act.rr)); put("reason", act.reason)
+            })
+        } else {
+            root.put("activeTrade", JSONObject.NULL)
+        }
+[07.12.2026 18:43] -: // Locked signals
+        val lArr = JSONArray()
+        synchronized(lockedSignals) {
+            for (s in lockedSignals.take(15)) {
+                lArr.put(JSONObject().apply {
+                    put("time", s.timeStr); put("tf", s.timeframe); put("barTime", s.barTime)
+                    put("action", s.action); put("entry", safeD(s.entry))
+                    put("sl", safeD(s.sl)); put("tp", safeD(s.tp))
+                    put("slDist", safeD(s.slDist)); put("tpDist", safeD(s.tpDist))
+                    put("rr", safeD(s.rr)); put("status", s.status)
+                })
+            }
+        }
+        root.put("lockedSignals", lArr)
+
+        // Calendar with live countdown
+        val nowSec = System.currentTimeMillis() / 1000L
+        val calArr = JSONArray()
+        for (ev in calEvents.take(7)) {
+            val secLeft = ev.tsSec - nowSec
+            if (secLeft < -3600) continue
+            calArr.put(JSONObject().apply {
+                put("title", ev.title); put("impact", ev.impact); put("timeUz", ev.timeUz)
+                put("forecast", ev.forecast); put("secLeft", secLeft); put("countdown", formatCountdown(secLeft))
+            })
+        }
+        root.put("calendar", calArr)
+
+        // Banks
+        val bArr = JSONArray()
+        for (b in bankItems.take(6)) {
+            bArr.put(JSONObject().apply {
+                put("bank", b.bank); put("bias", b.bias); put("headline", b.headline); put("link", b.link)
+            })
+        }
+        root.put("banks", JSONObject().apply {
+            put("overall", bankBias); put("buy", bankBuyCount); put("sell", bankSellCount); put("list", bArr)
+        })
+
+        // News
+        val nArr = JSONArray()
+        for (n in newsItems.take(6)) {
+            nArr.put(JSONObject().apply { put("title", n.title); put("link", n.link); put("hi", n.highImpact) })
+        }
+        root.put("news", nArr)
+
+        // Notifications
+        val notifArr = JSONArray()
+        synchronized(notifications) {
+            for (n in notifications.take(20)) {
+                notifArr.put(JSONObject().apply {
+                    put("id", n.id); put("type", n.type); put("title", n.title)
+                    put("message", n.message); put("time", n.time)
+                })
+            }
+        }
+        root.put("notifications", notifArr)
+
+        // Weights & stats
+        val wObj = JSONObject()
+        synchronized(weights) {
+            for ((k, v) in weights) {
+                wObj.put(k, JSONObject().apply {
+                    put("w", safeD(v)); put("win", winsMap[k] ?: 0); put("loss", lossMap[k] ?: 0)
+                })
+            }
+        }
+        root.put("weights", wObj)
+        return root.toString()
+    }
+
+    fun formatCountdown(sec: Long): String {
+        if (sec <= -300) return "Yakunlandi"
+        if (sec <= 0) return "HOZIR CHIQMOQDA!"
+        val m = sec / 60
+        val d = m / 1440
+        val h = (m % 1440) / 60
+        val rm = m % 60
+        return when {
+            d > 0 -> "${d} kun ${h} soat ${rm} daq"
+            h > 0 -> "${h} soat ${rm} daq qoldi"
+            else -> "${max(1L, rm)} daqiqa qoldi"
+        }
+    }
+}
+
+object NetAndQuant {
+    fun httpGet(urlStr: String, timeoutMs: Int = 8000): String {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = timeoutMs
+            readTimeout = timeoutMs
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36")
+        }
+        return try {
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+[07.12.2026 18:43] -: fun httpPostJson(urlStr: String, body: String, timeoutMs: Int = 12000): String {
+        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = timeoutMs
+            readTimeout = timeoutMs
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+        }
+        return try {
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    // 1. REAL JONLI FOREX SPOT XAU/USD NARXI (FXStreet / MT5 bilan 1:1)
+    fun fetchRealSpotXauUsd(): Pair<Double, String> {
+        // 1-manba: Swissquote Bank jonli Forex BBO Spot
+        try {
+            val raw = httpGet("https://forex-data-feed.swissquote.com/public-quotes/bboquotes/instrument/XAU/USD", 5000)
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val profiles = arr.getJSONObject(i).optJSONArray("spreadProfilePrices") ?: continue
+                for (j in 0 until profiles.length()) {
+                    val p = profiles.getJSONObject(j)
+                    val bid = p.optDouble("bid", 0.0)
+                    val ask = p.optDouble("ask", 0.0)
+                    if (bid > 500.0 && ask > 500.0) {
+                        return Pair((bid + ask) / 2.0, "Swissquote XAU/USD Spot")
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+
+        // 2-manba: Gold-API Spot XAU/USD
+        try {
+            val raw = httpGet("https://api.gold-api.com/price/XAU", 5000)
+            val price = JSONObject(raw).optDouble("price", 0.0)
+            if (price > 500.0) return Pair(price, "Gold-API XAU/USD Spot")
+        } catch (_: Exception) {}
+
+        // 3-manba: Yahoo Finance XAUUSD=X
+        try {
+            val raw = httpGet("https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?interval=1m&range=1d", 6000)
+            val meta = JSONObject(raw).getJSONObject("chart").getJSONArray("result").getJSONObject(0).getJSONObject("meta")
+            val price = meta.optDouble("regularMarketPrice", 0.0)
+            if (price > 500.0) return Pair(price, "Yahoo XAU/USD Spot")
+        } catch (_: Exception) {}
+
+        // Zaxira: Binance PAXGUSDT
+        try {
+            val raw = httpGet("https://api.binance.com/api/v3/ticker/price?symbol=PAXGUSDT", 5000)
+            val price = JSONObject(raw).optDouble("price", 0.0)
+            if (price > 500.0) return Pair(price, "PAXG Proxy")
+        } catch (_: Exception) {}
+
+        return Pair(0.0, "Ulanmadi")
+    }
+
+    // 2. BARCHA TAYMFREMLAR SHAMLARI + REAL SPOT NARXGA KALIBROVKA
+    fun fetchCalibratedCandles(tf: String, liveSpot: Double, limit: Int = 120): List<Candle> {
+        val rawList = mutableListOf<Candle>()
+        try {
+            val raw = httpGet("https://api.binance.com/api/v3/klines?symbol=PAXGUSDT&interval=$tf&limit=$limit", 7000)
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val c = arr.getJSONArray(i)
+                val vol = c.getString(5).toDoubleOrNull() ?: 1.0
+                val buyV = c.getString(9).toDoubleOrNull() ?: (vol * 0.5)
+                val sellV = max(0.0, vol - buyV)
+                rawList.add(Candle(
+                    time = c.getLong(0) / 1000L,
+                    open = c.getString(1).toDouble(),
+                    high = c.getString(2).toDouble(),
+                    low = c.getString(3).toDouble(),
+                    close = c.getString(4).toDouble(),
+                    volume = vol, buyVol = buyV, sellVol = sellV, delta = buyV - sellV
+                ))
+            }
+        } catch (_: Exception) {}
+[07.12.2026 18:43] -: if (rawList.isEmpty()) {
+            // Zaxira: Yahoo Finance GC=F
+            try {
+                val yTf = when (tf) {
+                    "1m" -> "1m"; "3m", "5m" -> "5m"; "15m" -> "15m"
+                    "30m" -> "30m"; "1h", "4h" -> "60m"; else -> "1d"
+                }
+                val yRng = if (yTf == "1d") "6mo" else if (yTf == "60m") "1mo" else "2d"
+                val raw = httpGet("https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=$yTf&range=$yRng", 7000)
+                val res = JSONObject(raw).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
+                val ts = res.getJSONArray("timestamp")
+                val q = res.getJSONObject("indicators").getJSONArray("quote").getJSONObject(0)
+                val os = q.getJSONArray("open"); val hs = q.getJSONArray("high")
+                val ls = q.getJSONArray("low"); val cs = q.getJSONArray("close"); val vs = q.getJSONArray("volume")
+                for (i in 0 until ts.length()) {
+                    if (cs.isNull(i) || os.isNull(i)) continue
+                    val o = os.getDouble(i); val h = hs.getDouble(i); val l = ls.getDouble(i); val c = cs.getDouble(i)
+                    val v = if (vs.isNull(i)) 10.0 else max(1.0, vs.getDouble(i))
+                    val bv = if (c >= o) v * 0.62 else v * 0.38
+                    rawList.add(Candle(ts.getLong(i), o, h, l, c, v, bv, v - bv, bv - (v - bv)))
+                }
+            } catch (_: Exception) {}
+        }
+
+        if (rawList.isEmpty()) return emptyList()
+
+        // REAL FOREX SPOT XAU/USD GA ANIQ KALIBROVKA
+        val offset = if (liveSpot > 500.0) liveSpot - rawList.last().close else 0.0
+        if (abs(offset) < 0.01 || abs(offset) > 180.0) return rawList
+
+        return rawList.map { c ->
+            c.copy(
+                open = c.open + offset,
+                high = c.high + offset,
+                low = c.low + offset,
+                close = c.close + offset
+            )
+        }
+    }
+
+    fun fetchOrderbook(liveSpot: Double) {
+        try {
+            val raw = httpGet("https://api.binance.com/api/v3/depth?symbol=PAXGUSDT&limit=40", 5000)
+            val j = JSONObject(raw)
+            val bids = j.getJSONArray("bids"); val asks = j.getJSONArray("asks")
+            var bv = 0.0; var av = 0.0; var bestB = 0.0; var bestBQ = -1.0; var bestA = 0.0; var bestAQ = -1.0
+            for (i in 0 until bids.length()) {
+                val p = bids.getJSONArray(i).getString(0).toDouble()
+                val q = bids.getJSONArray(i).getString(1).toDouble()
+                bv += q; if (q > bestBQ) { bestBQ = q; bestB = p }
+            }
+            for (i in 0 until asks.length()) {
+                val p = asks.getJSONArray(i).getString(0).toDouble()
+                val q = asks.getJSONArray(i).getString(1).toDouble()
+                av += q; if (q > bestAQ) { bestAQ = q; bestA = p }
+            }
+            val tot = max(bv + av, 0.0001)
+            val ref = if (bids.length() > 0) bids.getJSONArray(0).getString(0).toDouble() else liveSpot
+            val off = if (liveSpot > 500.0 && ref > 500.0 && abs(liveSpot - ref) < 180.0) (liveSpot - ref) else 0.0
+            AppStore.bidPct = bv / tot * 100.0
+            AppStore.askPct = av / tot * 100.0
+            AppStore.bidWall = bestB + off
+            AppStore.askWall = bestA + off
+        } catch (_: Exception) {}
+    }
+
+    fun fetchMacroDxyAndUs10y() {
+        try {
+            val raw = httpGet("https://query1.finance.yahoo.com/v8/finance/chart/DX-Y.NYB?interval=15m&range=2d", 6000)
+            val cs = JSONObject(raw).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
+                .getJSONObject("indicators").getJSONArray("quote").getJSONObject(0).getJSONArray("close")
+            val vals = mutableListOf<Double>()
+[07.12.2026 18:43] -: for (i in 0 until cs.length()) if (!cs.isNull(i)) vals.add(cs.getDouble(i))
+            if (vals.size >= 12) {
+                val p = vals.last(); val prev = vals[vals.size - 11]
+                val chg = (p - prev) / max(prev, 0.001) * 100.0
+                AppStore.dxyPrice = p; AppStore.dxyChg = chg; AppStore.dxyCloses = vals.takeLast(35)
+                if (chg > 0.05) {
+                    AppStore.dxyImpact = "SELL"; AppStore.dxyNote = "DXY oshmoqda (+${AppStore.safeD(chg)}%) -> Oltinga bosim"
+                } else if (chg < -0.05) {
+                    AppStore.dxyImpact = "BUY"; AppStore.dxyNote = "DXY tushmoqda (${AppStore.safeD(chg)}%) -> Oltinga yordam"
+                } else {
+                    AppStore.dxyImpact = "NEUTRAL"; AppStore.dxyNote = "DXY barqaror (${AppStore.safeD(chg)}%)"
+                }
+            }
+        } catch (_: Exception) {}
+
+        try {
+            val raw = httpGet("https://query1.finance.yahoo.com/v8/finance/chart/%5ETNX?interval=15m&range=2d", 6000)
+            val cs = JSONObject(raw).getJSONObject("chart").getJSONArray("result").getJSONObject(0)
+                .getJSONObject("indicators").getJSONArray("quote").getJSONObject(0).getJSONArray("close")
+            val vals = mutableListOf<Double>()
+            for (i in 0 until cs.length()) if (!cs.isNull(i)) vals.add(cs.getDouble(i))
+            if (vals.size >= 12) {
+                val v = vals.last(); val prev = vals[vals.size - 11]
+                val chg = (v - prev) / max(prev, 0.001) * 100.0
+                AppStore.us10yVal = v
+                if (chg > 0.25) {
+                    AppStore.us10yImpact = "SELL"; AppStore.us10yNote = "US10Y oshmoqda (${AppStore.safe3(v)}%)"
+                } else if (chg < -0.25) {
+                    AppStore.us10yImpact = "BUY"; AppStore.us10yNote = "US10Y tushmoqda (${AppStore.safe3(v)}%)"
+                } else {
+                    AppStore.us10yImpact = "NEUTRAL"; AppStore.us10yNote = "US10Y barqaror (${AppStore.safe3(v)}%)"
+                }
+            }
+        } catch (_: Exception) {}
+    }
+
+    fun fetchCalendar() {
+        try {
+            val raw = httpGet("https://nfs.faireconomy.media/ff_calendar_thisweek.json", 8000)
+            val arr = JSONArray(raw)
+            val out = mutableListOf<CalEvent>()
+            val nowSec = System.currentTimeMillis() / 1000L
+            val sdfOut = SimpleDateFormat("dd.MM HH:mm", Locale.US).apply { timeZone = TimeZone.getTimeZone("GMT+5") }
+            val parsers = listOf(
+                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US),
+                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+            )
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                if (!o.optString("country").equals("USD", true)) continue
+                val imp = o.optString("impact")
+                if (!imp.equals("High", true) && !imp.equals("Medium", true)) continue
+                val dStr = o.optString("date")
+                var dt: Date? = null
+                for (p in parsers) {
+                    try { dt = p.parse(dStr); if (dt != null) break } catch (_: Exception) {}
+                }
+                if (dt == null) continue
+                val tsSec = dt.time / 1000L
+                if (tsSec < nowSec - 3600) continue
+                out.add(CalEvent(
+                    "USD_${o.optString("title")}_$tsSec", o.optString("title", "USD Yangilik"),
+                    if (imp.equals("High", true)) "High" else "Medium",
+                    tsSec, sdfOut.format(dt), o.optString("forecast").ifEmpty { "—" }
+                ))
+            }
+            out.sortBy { it.tsSec }
+            AppStore.calEvents = out.take(12)
+        } catch (_: Exception) {}
+    }
+[07.12.2026 18:43] -: fun fetchNewsAndBanks() {
+        val news = mutableListOf<NewsItem>()
+        val banksFound = linkedMapOf<String, BankItem>()
+        val bankList = listOf(
+            "JPMorgan" to listOf("jpmorgan", "jp morgan"),
+            "Goldman Sachs" to listOf("goldman"),
+            "UBS" to listOf("ubs"),
+            "Citigroup" to listOf("citi ", "citigroup", "citibank"),
+            "Bank of America" to listOf("bank of america", "bofa"),
+            "HSBC" to listOf("hsbc"),
+            "Morgan Stanley" to listOf("morgan stanley"),
+            "Commerzbank" to listOf("commerzbank")
+        )
+        val bullW = listOf("buy", "bull", "rally", "surge", "higher", "record", "raises", "lifts", "safe-haven", "climb", "long")
+        val bearW = listOf("sell", "bear", "drop", "fall", "plunge", "lower", "pullback", "cuts", "pressure", "short", "retreat")
+        val hiKeys = listOf("gold", "xau", "fed", "fomc", "cpi", "nfp", "powell", "rate", "dollar", "usd", "dxy")
+
+        val urls = listOf(
+            "https://www.fxstreet.com/rss/news",
+            "https://news.google.com/rss/search?q=gold+XAUUSD+JPMorgan+OR+Goldman+OR+UBS+OR+Citi&hl=en-US&gl=US&ceid=US:en"
+        )
+        val itemRegex = Regex("<item>(.*?)</item>", RegexOption.DOT_MATCHES_ALL)
+        val titleRegex = Regex("<title>(?:<!\\[CDATA\\[)?(.*?)(?:\\]\\]>)?</title>", RegexOption.DOT_MATCHES_ALL)
+        val linkRegex = Regex("<link>(.*?)</link>", RegexOption.DOT_MATCHES_ALL)
+
+        for ((idx, u) in urls.withIndex()) {
+            try {
+                val xml = httpGet(u, 7000)
+                for (m in itemRegex.findAll(xml).take(25)) {
+                    val blk = m.groupValues[1]
+                    val title = (titleRegex.find(blk)?.groupValues?.get(1) ?: "").replace("&amp;", "&").trim()
+                    val link = (linkRegex.find(blk)?.groupValues?.get(1) ?: "https://www.fxstreet.com/rates-charts/xauusd").trim()
+                    if (title.isEmpty()) continue
+                    val low = title.lowercase(Locale.US)
+                    if (idx == 0 && news.size < 8) {
+                        val hi = hiKeys.any { it in low }
+                        if (hi || news.size < 4) news.add(NewsItem(title, link, hi))
+                    }
+                    for ((bName, aliases) in bankList) {
+                        if (aliases.any { it in low }) {
+                            val bh = bullW.count { it in low }
+                            val sh = bearW.count { it in low }
+                            val bias = if (bh > sh) "BUY" else if (sh > bh) "SELL" else "NEUTRAL"
+                            if (!banksFound.containsKey(bName) || (banksFound[bName]!!.bias == "NEUTRAL" && bias != "NEUTRAL")) {
+                                banksFound[bName] = BankItem(bName, bias, title, link)
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {}
+        }
+        if (news.isNotEmpty()) AppStore.newsItems = news
+        val bl = banksFound.values.toList()
+        AppStore.bankItems = bl
+        AppStore.bankBuyCount = bl.count { it.bias == "BUY" }
+        AppStore.bankSellCount = bl.count { it.bias == "SELL" }
+        AppStore.bankBias = when {
+            AppStore.bankBuyCount > AppStore.bankSellCount -> "BUY"
+            AppStore.bankSellCount > AppStore.bankBuyCount -> "SELL"
+            else -> "NEUTRAL"
+        }
+    }
+
+    // 3. TEXNIK, FUNDAMENTAL, FVG, IMPULS, MATEMATIKA VA NO-REPAINT DVIGATELI
+    private fun calcEma(vals: List<Double>, period: Int): List<Double> {
+        if (vals.isEmpty()) return emptyList()
+        val k = 2.0 / (period + 1.0)
+        val out = ArrayList<Double>(vals.size)
+        out.add(vals[0])
+        for (i in 1 until vals.size) out.add(vals[i] * k + out[i - 1] * (1.0 - k))
+        return out
+    }
+[07.12.2026 18:43] -: private fun calcRsi(closes: List<Double>, period: Int = 14): Pair<Double, Double> {
+        if (closes.size < period + 3) return Pair(50.0, 50.0)
+        var ag = 0.0; var al = 0.0
+        for (i in 1..period) {
+            val d = closes[i] - closes[i - 1]
+            if (d > 0) ag += d else al -= d
+        }
+        ag /= period; al /= period
+        var prevRsi = 50.0; var curRsi = 50.0
+        for (i in period + 1 until closes.size) {
+            val d = closes[i] - closes[i - 1]
+            ag = (ag * (period - 1) + max(0.0, d)) / period
+            al = (al * (period - 1) + max(0.0, -d)) / period
+            prevRsi = curRsi
+            curRsi = if (al == 0.0) 100.0 else 100.0 - (100.0 / (1.0 + ag / al))
+        }
+        return Pair(curRsi, prevRsi)
+    }
+
+    private fun calcAtr(cs: List<Candle>, period: Int = 14): Double {
+        if (cs.size < period + 2) return 1.5
+        val trs = mutableListOf<Double>()
+        for (i in 1 until cs.size) {
+            val h = cs[i].high; val l = cs[i].low; val pc = cs[i - 1].close
+            trs.add(max(h - l, max(abs(h - pc), abs(l - pc))))
+        }
+        return max(0.35, trs.takeLast(period).average())
+    }
+
+    private fun calcPearson(a: List<Double>, b: List<Double>): Double {
+        val n = min(a.size, b.size)
+        if (n < 10) return 0.0
+        val sa = a.takeLast(n); val sb = b.takeLast(n)
+        val ra = (1 until n).map { (sa[it] - sa[it - 1]) / max(sa[it - 1], 1e-5) }
+        val rb = (1 until n).map { (sb[it] - sb[it - 1]) / max(sb[it - 1], 1e-5) }
+        val ma = ra.average(); val mb = rb.average()
+        var num = 0.0; var da = 0.0; var db = 0.0
+        for (i in ra.indices) {
+            val xa = ra[i] - ma; val xb = rb[i] - mb
+            num += xa * xb; da += xa * xa; db += xb * xb
+        }
+        val den = sqrt(da * db)
+        return if (den > 1e-9) num / den else 0.0
+    }
+
+    fun evaluateAndMaybeSignal(
+        candles: List<Candle>,
+        htfCandles: List<Candle>,
+        tf: String,
+        onNewSignal: (LockedSignal) -> Unit
+    ) {
+        if (candles.size < 35) return
+        val live = candles.last()
+        val closed = candles.dropLast(1) // 100% NO-REPAINT
+        val bar = closed.last()
+        val closes = closed.map { it.close }
+        val atr = calcAtr(closed, 14)
+        val (rsiNow, rsiPrev) = calcRsi(closes, 14)
+
+        // Trend HTF + LTF
+        val e20 = calcEma(closes, 20).last()
+        val e50 = calcEma(closes, 50).last()
+        val ltfTrend = when {
+            bar.close > e20 && e20 > e50 -> "UPTREND"
+            bar.close < e20 && e20 < e50 -> "DOWNTREND"
+            else -> "SIDEWAYS"
+        }
+        var htfTrend = ltfTrend
+        val htfLabel = (AppStore.HTF_MAP[tf] ?: "1h").uppercase()
+        if (htfCandles.size >= 30) {
+            val hc = htfCandles.dropLast(1).map { it.close }
+            val he20 = calcEma(hc, 20).last(); val he50 = calcEma(hc, 50).last()
+            htfTrend = when {
+                hc.last() > he20 && he20 > he50 -> "UPTREND"
+                hc.last() < he20 && he20 < he50 -> "DOWNTREND"
+                else -> "SIDEWAYS"
+            }
+        }
+        val trendBias = when {
+            htfTrend == "UPTREND" -> "BUY"
+            htfTrend == "DOWNTREND" -> "SELL"
+            ltfTrend == "UPTREND" -> "BUY"
+            ltfTrend == "DOWNTREND" -> "SELL"
+            else -> "NEUTRAL"
+        }
+        val trendSummary = "HTF $htfLabel: $htfTrend | LTF ${tf.uppercase()}: $ltfTrend"
+
+        // Verified FVG
+        val avgVol = closed.takeLast(35).map { it.volume }.average().coerceAtLeast(0.0001)
+        val fvgList = mutableListOf<FvgZone>()
+        val startIdx = max(2, closed.size - 55)
+        for (i in startIdx until closed.size - 1) {
+            val c0 = closed[i - 1]; val c1 = closed[i]; val c2 = closed[i + 1]
+[07.12.2026 18:43] -: val bodyPct = abs(c1.close - c1.open) / max(c1.high - c1.low, 0.0001)
+            val vr = c1.volume / avgVol
+            if (c2.low > c0.high && (c2.low - c0.high) >= atr * 0.25 && bodyPct >= 0.48 && vr >= 1.05) {
+                val bot = c0.high; val top = c2.low
+                var inv = false; var touched = false
+                for (j in i + 2 until closed.size) {
+                    if (closed[j].close < bot) { inv = true; break }
+                    if (closed[j].low <= top) touched = true
+                }
+                if (!inv) {
+                    var q = 58 + (if (c2.low - c0.high >= atr * 0.5) 14 else 0) + (if (vr >= 1.4) 10 else 0)
+                    if (htfTrend == "UPTREND") q += 14
+                    if (q >= 60) fvgList.add(FvgZone("BUY", top, bot, (top + bot) / 2.0, c1.time, min(98, q), vr, if (touched) "RETEST" else "TOZA"))
+                }
+            } else if (c2.high < c0.low && (c0.low - c2.high) >= atr * 0.25 && bodyPct >= 0.48 && vr >= 1.05) {
+                val bot = c2.high; val top = c0.low
+                var inv = false; var touched = false
+                for (j in i + 2 until closed.size) {
+                    if (closed[j].close > top) { inv = true; break }
+                    if (closed[j].high >= bot) touched = true
+                }
+                if (!inv) {
+                    var q = 58 + (if (c0.low - c2.high >= atr * 0.5) 14 else 0) + (if (vr >= 1.4) 10 else 0)
+                    if (htfTrend == "DOWNTREND") q += 14
+                    if (q >= 60) fvgList.add(FvgZone("SELL", top, bot, (top + bot) / 2.0, c1.time, min(98, q), vr, if (touched) "RETEST" else "TOZA"))
+                }
+            }
+        }
+        val topFvgs = fvgList.sortedByDescending { it.time }.take(5)
+        var fvgReact = "NEUTRAL"
+        var fvgNote = "${topFvgs.size} ta tasdiqlangan FVG faol"
+        for (z in topFvgs) {
+            if (z.type == "BUY" && bar.low <= z.top + atr * 0.25 && bar.close >= z.bottom) {
+                fvgReact = "BUY"; fvgNote = "BUY FVG ($${AppStore.safeD(z.bottom)}–$${AppStore.safeD(z.top)}) reaksiyasi!"; break
+            }
+            if (z.type == "SELL" && bar.high >= z.bottom - atr * 0.25 && bar.close <= z.top) {
+                fvgReact = "SELL"; fvgNote = "SELL FVG ($${AppStore.safeD(z.bottom)}–$${AppStore.safeD(z.top)}) reaksiyasi!"; break
+            }
+        }
+
+        // Impulse Points (Order Blocks)
+        val impList = mutableListOf<ImpulsePoint>()
+        for (i in max(6, closed.size - 55) until closed.size - 1) {
+            val b = closed[i]
+            val body = abs(b.close - b.open)
+            val vr = b.volume / avgVol
+            if (body < atr * 1.15 || vr < 1.2) continue
+            val locH = closed.subList(i - 5, i).maxOf { it.high }
+            val locL = closed.subList(i - 5, i).minOf { it.low }
+            if (b.close > b.open && b.close > locH) {
+                val orig = (i - 1 downTo max(0, i - 3)).map { closed[it] }.firstOrNull { it.close < it.open } ?: b
+                val bot = orig.low; val top = max(orig.open, orig.close)
+                if ((i + 1 until closed.size).none { closed[it].close < bot }) {
+                    val str = body / atr
+                    impList.add(ImpulsePoint("BUY", top, bot, (top + bot) / 2.0, orig.time, str, vr, min(98, (62 + str * 10).toInt())))
+                }
+            } else if (b.close < b.open && b.close < locL) {
+                val orig = (i - 1 downTo max(0, i - 3)).map { closed[it] }.firstOrNull { it.close > it.open } ?: b
+                val bot = min(orig.open, orig.close); val top = orig.high
+                if ((i + 1 until closed.size).none { closed[it].close > top }) {
+                    val str = body / atr
+                    impList.add(ImpulsePoint("SELL", top, bot, (top + bot) / 2.0, orig.time, str, vr, min(98, (62 + str * 10).toInt())))
+[07.12.2026 18:43] -: }
+            }
+        }
+        val topImps = impList.sortedByDescending { it.time }.take(5)
+        var impReact = "NEUTRAL"
+        var impNote = "${topImps.size} ta kuchli impuls nuqtasi"
+        for (pt in topImps) {
+            if (pt.type == "BUY" && bar.low <= pt.top + atr * 0.25 && bar.close >= pt.bottom) {
+                impReact = "BUY"; impNote = "BUY IMPULS ($${AppStore.safeD(pt.bottom)}–$${AppStore.safeD(pt.top)}) faollashdi!"; break
+            }
+            if (pt.type == "SELL" && bar.high >= pt.bottom - atr * 0.25 && bar.close <= pt.top) {
+                impReact = "SELL"; impNote = "SELL IMPULS ($${AppStore.safeD(pt.bottom)}–$${AppStore.safeD(pt.top)}) faollashdi!"; break
+            }
+        }
+
+        // POC + Accumulation + Bull/Bear Power
+        val w60 = closed.takeLast(60)
+        val lo60 = w60.minOf { it.low }; val hi60 = w60.maxOf { it.high }
+        val step = max((hi60 - lo60) / 14.0, 0.05)
+        val vp = DoubleArray(14)
+        for (c in w60) {
+            val idx = (((c.high + c.low + c.close) / 3.0 - lo60) / step).toInt().coerceIn(0, 13)
+            vp[idx] += c.volume
+        }
+        val pocIdx = vp.indices.maxByOrNull { vp[it] } ?: 7
+        val pocPrice = lo60 + (pocIdx + 0.5) * step
+
+        val r10 = closed.takeLast(10)
+        val cvdRatio = r10.sumOf { it.delta } / max(r10.sumOf { it.volume }, 0.0001) * 100.0
+        val volExp = r10.map { it.volume }.average() / avgVol
+        val accText = when {
+            cvdRatio >= 8 -> "Buqalar POC ($${AppStore.safeD(pocPrice)}) atrofida yuqoriga bosmoqda (CVD +${AppStore.safeD(cvdRatio)}%)"
+            cvdRatio <= -8 -> "Ayiqlar POC ($${AppStore.safeD(pocPrice)}) atrofida pastga bosmoqda (CVD ${AppStore.safeD(cvdRatio)}%)"
+            else -> "Abyom yigʻilmoqda / Muvozanat (POC $${AppStore.safeD(pocPrice)})"
+        }
+
+        val r5 = closed.takeLast(5)
+        val takerBuyPct = r5.sumOf { it.buyVol } / max(r5.sumOf { it.volume }, 0.0001) * 100.0
+        val barPos = (bar.close - bar.low) / max(bar.high - bar.low, 0.0001) * 100.0
+        val bullPct = (0.50 * takerBuyPct + 0.25 * barPos + 0.25 * AppStore.bidPct).coerceIn(5.0, 95.0)
+        val bearPct = 100.0 - bullPct
+
+        // Quant Math (Z-Score, DXY Corr, EV)
+        val w20 = closes.takeLast(20)
+        val mean20 = w20.average()
+        val std20 = sqrt(w20.map { (it - mean20).pow(2) }.average()).coerceAtLeast(0.001)
+        val zScore = (bar.close - mean20) / std20
+        val dxyCorr = if (AppStore.dxyCloses.size >= 10) calcPearson(closes.takeLast(35), AppStore.dxyCloses) else 0.0
+
+        // Extreme Liquidity Sweep (Last 25 bars)
+        val lb = closed.dropLast(1).takeLast(25)
+        val priorLow = lb.minOf { it.low }
+        val priorHigh = lb.maxOf { it.high }
+        val barRng = max(bar.high - bar.low, 0.0001)
+        val lwPct = (min(bar.open, bar.close) - bar.low) / barRng
+        val uwPct = (bar.high - max(bar.open, bar.close)) / barRng
+        val isBottomSweep = bar.low < priorLow && bar.close > priorLow
+        val isTopSweep = bar.high > priorHigh && bar.close < priorHigh
+
+        // Fakeout check
+        val trapText = when {
+            isTopSweep -> "BULL TRAP: $${AppStore.safeD(priorHigh)} ustidagi stop-losslar yigʻilib qaytdi!"
+            isBottomSweep -> "BEAR TRAP: $${AppStore.safeD(priorLow)} ostidagi stop-losslar yigʻilib qaytdi!"
+            bar.close > priorHigh && bar.delta < 0 -> "YOLGʻON OʻSISH XAVFI: Yuqoriga chiqdi, lekin abyom manfiy!"
+            bar.close < priorLow && bar.delta > 0 -> "YOLGʻON TUSHISH XAVFI: Pastga tushdi, lekin sotuv abyomi yoʻq!"
+            else -> "Bozor toza (yolgʻon tuzoq yoʻq)"
+        }
+
+        // Fundamental Score
+        var fb = 0.0; var fs = 0.0
+        if (AppStore.dxyImpact == "BUY") fb += 35 else if (AppStore.dxyImpact == "SELL") fs += 35
+[07.12.2026 18:43] -: if (AppStore.us10yImpact == "BUY") fb += 25 else if (AppStore.us10yImpact == "SELL") fs += 25
+        if (AppStore.bankBias == "BUY") fb += 40 else if (AppStore.bankBias == "SELL") fs += 40
+        val fundBias = if (fb > fs && fb >= 40) "BUY" else if (fs > fb && fs >= 40) "SELL" else "NEUTRAL"
+        val fundScore = max(fb, fs)
+
+        // 12 Modules Voting
+        val votes = linkedMapOf<String, Pair<String, String>>()
+        votes["Multi_TF_Trend_Structure"] = Pair(trendBias, trendSummary)
+        votes["Verified_FVG_Zone"] = Pair(fvgReact, fvgNote)
+        votes["Impulse_Origin_Point"] = Pair(impReact, impNote)
+        votes["SMC_Extreme_Liquidity_Sweep"] = when {
+            isBottomSweep -> Pair("BUY", "Eng oxirgi tub ($${AppStore.safeD(priorLow)}) urilib qaytdi")
+            isTopSweep -> Pair("SELL", "Eng oxirgi tepa ($${AppStore.safeD(priorHigh)}) urilib qaytdi")
+            else -> Pair("NEUTRAL", "Tub: $${AppStore.safeD(priorLow)} | Tepa: $${AppStore.safeD(priorHigh)}")
+        }
+        votes["Fundamental_Macro_Engine"] = Pair(fundBias, "Fundamental ${AppStore.safeD(fundScore)}% | Banklar: ${AppStore.bankBias}")
+        votes["DXY_US10Y_Correlation"] = Pair(AppStore.dxyImpact, "DXY ${AppStore.safe3(AppStore.dxyPrice)} (r=${AppStore.safeD(dxyCorr)})")
+        votes["Volume_Accumulation_CVD"] = Pair(if (cvdRatio > 6) "BUY" else if (cvdRatio < -6) "SELL" else "NEUTRAL", accText)
+        votes["Orderbook_Limit_Absorption"] = Pair(if (AppStore.bidPct >= 54) "BUY" else if (AppStore.askPct >= 54) "SELL" else "NEUTRAL", "Bid ${AppStore.safeD(AppStore.bidPct)}% / Ask ${AppStore.safeD(AppStore.askPct)}%")
+        votes["Bull_Bear_Power_Delta"] = Pair(if (bullPct >= 56) "BUY" else if (bearPct >= 56) "SELL" else "NEUTRAL", "Buqa ${AppStore.safeD(bullPct)}% vs Ayiq ${AppStore.safeD(bearPct)}%")
+        votes["Quant_Math_ZScore_Reg"] = Pair(if (zScore <= -1.4) "BUY" else if (zScore >= 1.4) "SELL" else "NEUTRAL", "Z-Score = ${AppStore.safeD(zScore)}")
+        votes["Fakeout_Trap_Filter"] = Pair(if (isBottomSweep) "BUY" else if (isTopSweep) "SELL" else "NEUTRAL", trapText)
+        votes["Price_Action_RSI_MACD"] = Pair(
+            if (lwPct >= 0.38 || (rsiNow <= 36 && rsiNow >= rsiPrev)) "BUY"
+            else if (uwPct >= 0.38 || (rsiNow >= 64 && rsiNow <= rsiPrev)) "SELL" else "NEUTRAL",
+            "RSI=${AppStore.safeD(rsiNow)} | Soya B:${(lwPct*100).toInt()}% / S:${(uwPct*100).toInt()}%"
+        )
+
+        var buyS = 0.0; var sellS = 0.0; var maxS = 0.0
+        val buyList = mutableListOf<String>(); val sellList = mutableListOf<String>()
+        for ((k, v) in votes) {
+            val w = AppStore.weights[k] ?: 1.0
+            maxS += w
+            if (v.first == "BUY") { buyS += w; buyList.add(k) }
+            else if (v.first == "SELL") { sellS += w; sellList.add(k) }
+        }
+        val buyPct = if (maxS > 0) buyS / maxS * 100.0 else 0.0
+        val sellPct = if (maxS > 0) sellS / maxS * 100.0 else 0.0
+        val techBias = if (buyPct > sellPct && buyPct >= 45) "BUY" else if (sellPct > buyPct && sellPct >= 45) "SELL" else "NEUTRAL"
+        val techScore = max(buyPct, sellPct)
+
+        // Entry Gates (Tub/Tepa Sweep OR Trend-aligned FVG/Impulse)
+        val buyHit = isBottomSweep  ((fvgReact == "BUY"  impReact == "BUY") && htfTrend == "UPTREND" && lwPct >= 0.32)
+        val sellHit = isTopSweep  ((fvgReact == "SELL"  impReact == "SELL") && htfTrend == "DOWNTREND" && uwPct >= 0.32)
+        var cand = "WAIT"; var conf = 0.0; var sup = emptyList<String>(); var extPrice = live.close
+        var blockReason = "Aniq tub/tepa likvidlik yigʻilishi yoki trendga mos FVG / Impuls nuqtasi kutilmoqda."
+
+        if (buyHit && buyPct >= sellPct) { cand = "BUY"; conf = buyPct; sup = buyList; extPrice = bar.low }
+        else if (sellHit && sellPct > buyPct) { cand = "SELL"; conf = sellPct; sup = sellList; extPrice = bar.high }
+[07.12.2026 18:43] -: // No-Chase check
+        val chase = abs(live.close - bar.close)
+        if (cand != "WAIT" && chase > AppStore.maxChaseAtr * atr) {
+            blockReason = "KECHIKDI: Narx $${AppStore.safeD(chase)} yurib ketdi (limit $${AppStore.safeD(AppStore.maxChaseAtr * atr)})."
+            cand = "WAIT"
+        }
+        // DXY protection
+        if (cand == "BUY" && AppStore.dxyChg >= 0.15) { blockReason = "DXY HIMOYASI: Dollar kuchaymoqda. BUY bloklandi."; cand = "WAIT" }
+        if (cand == "SELL" && AppStore.dxyChg <= -0.15) { blockReason = "DXY HIMOYASI: Dollar qulamoqda. SELL bloklandi."; cand = "WAIT" }
+        // Trend protection
+        if (cand == "BUY" && htfTrend == "DOWNTREND" && ltfTrend == "DOWNTREND" && buyPct < 75) { blockReason = "TREND HIMOYASI: Katta va kichik trend pastga."; cand = "WAIT" }
+        if (cand == "SELL" && htfTrend == "UPTREND" && ltfTrend == "UPTREND" && sellPct < 75) { blockReason = "TREND HIMOYASI: Katta va kichik trend yuqoriga."; cand = "WAIT" }
+        // Alternation & spacing
+        val lastTfSig = AppStore.lastSideByTf[tf]
+        val tfSec = AppStore.TF_SECONDS[tf] ?: 300L
+        if (cand != "WAIT" && lastTfSig != null) {
+            val barsPassed = (bar.time - lastTfSig.barTime) / max(1L, tfSec)
+            if (lastTfSig.action == cand) { blockReason = "CHALKASHMASLIK: Oxirgi signal $cand edi."; cand = "WAIT" }
+            else if (barsPassed < 5) { blockReason = "ORALIQ FILTRI: Oldingi signaldan beri $barsPassed sham oʻtdi."; cand = "WAIT" }
+        }
+        if (cand != "WAIT" && conf < AppStore.minScore) {
+            blockReason = "KONSENSUS PAST (${AppStore.safeD(conf)}% / kerak ${AppStore.safeD(AppStore.minScore)}%)."
+            cand = "WAIT"
+        }
+
+        // Save eval JSON
+        val evalJ = JSONObject().apply {
+            put("tf", tf); put("priorLow", AppStore.safeD(priorLow)); put("priorHigh", AppStore.safeD(priorHigh))
+            put("buyPct", AppStore.safeD(buyPct)); put("sellPct", AppStore.safeD(sellPct))
+            put("blockReason", if (cand != "WAIT") "Barcha filtrlar tasdiqlandi!" else blockReason)
+            put("trendSummary", trendSummary); put("htfTrend", htfTrend); put("ltfTrend", ltfTrend)
+            put("techBias", techBias); put("techScore", AppStore.safeD(techScore))
+            put("fundBias", fundBias); put("fundScore", AppStore.safeD(fundScore))
+            put("poc", AppStore.safeD(pocPrice)); put("cvd", AppStore.safeD(cvdRatio))
+            put("volExp", AppStore.safeD(volExp)); put("accText", accText); put("trapText", trapText)
+            put("bullPct", AppStore.safeD(bullPct)); put("bearPct", AppStore.safeD(bearPct))
+            put("zScore", AppStore.safeD(zScore)); put("dxyCorr", AppStore.safeD(dxyCorr))
+            val pWin = (max(buyPct, sellPct) / 100.0).coerceIn(0.25, 0.82)
+            put("ev", AppStore.safeD(pWin * AppStore.rrRatio - (1.0 - pWin)))
+            put("fvgNote", fvgNote); put("impNote", impNote)
+
+            val fArr = JSONArray()
+            for (z in topFvgs) fArr.put(JSONObject().apply {
+                put("type", z.type); put("top", AppStore.safeD(z.top)); put("bot", AppStore.safeD(z.bottom))
+                put("q", z.quality); put("st", z.status); put("t", z.time)
+            })
+            put("fvgs", fArr)
+
+            val iArr = JSONArray()
+            for (pt in topImps) iArr.put(JSONObject().apply {
+                put("type", pt.type); put("top", AppStore.safeD(pt.top)); put("bot", AppStore.safeD(pt.bottom))
+                put("mid", AppStore.safeD(pt.mid)); put("q", pt.quality); put("str", AppStore.safeD(pt.strength)); put("t", pt.time)
+            })
+            put("impulses", iArr)
+
+            val vArr = JSONArray()
+            for ((k, v) in votes) vArr.put(JSONObject().apply { put("k", k); put("v", v.first); put("d", v.second) })
+            put("votes", vArr)
+        }
+        AppStore.lastEvalJson = evalJ
+[07.12.2026 18:43] -: // Lock & Fire Signal (NO-REPAINT)
+        val already = synchronized(AppStore.lockedSignals) {
+            AppStore.lockedSignals.any { it.timeframe == tf && it.barTime == bar.time }
+        }
+        if (cand in listOf("BUY", "SELL") && !already) {
+            val entry = AppStore.safeD(live.close)
+            val slCap = max(0.8, AppStore.slAtrCap * atr)
+            val minSl = max(0.55, atr * 0.40)
+            val buf = max(0.35, atr * 0.18)
+            val slDist = if (cand == "BUY") ((entry - extPrice) + buf).coerceIn(minSl, slCap)
+                         else ((extPrice - entry) + buf).coerceIn(minSl, slCap)
+            val tpDist = slDist * AppStore.rrRatio
+            val sl = AppStore.safeD(if (cand == "BUY") entry - slDist else entry + slDist)
+            val tp = AppStore.safeD(if (cand == "BUY") entry + tpDist else entry - tpDist)
+
+            var finalAct = cand
+            var reason = "[${tf.uppercase()}] Texnik ($techBias ${AppStore.safeD(techScore)}%) + Fundamental ($fundBias). Kirish: $$entry | Tor SL: $$sl | Yagona TP: $$tp (1:${AppStore.safeD(AppStore.rrRatio)})."
+
+            // Gemini AI confirmation if API key set
+            if (AppStore.geminiKey.isNotBlank()) {
+                try {
+                    val prompt = "Sen XAU/USD ekspertisan. TF:${tf.uppercase()} $cand Entry:$entry SL:$sl TP:$tp Trend:$trendSummary FVG:$fvgNote DXY:${AppStore.dxyNote}. Agar tuzoq boʻlsa WAIT, aks holda $cand tasdiqla. Faqat JSON: {\"action\":\"$cand\"|\"WAIT\",\"reason\":\"2 gap oʻzbekcha\"}"
+                    val payload = JSONObject().apply {
+                        put("contents", JSONArray().put(JSONObject().put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
+                        put("generationConfig", JSONObject().apply { put("temperature", 0.15); put("responseMimeType", "application/json") })
+                    }
+                    val resp = httpPostJson("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${AppStore.geminiKey}", payload.toString(), 12000)
+                    val txt = JSONObject(resp).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
+                    val gj = JSONObject(txt)
+                    val gAct = gj.optString("action", cand).uppercase()
+                    if (gAct == "WAIT") finalAct = "WAIT"
+                    val gRsn = gj.optString("reason", "")
+                    if (gRsn.isNotBlank()) reason = gRsn
+                } catch (_: Exception) {}
+            }
+
+            if (finalAct in listOf("BUY", "SELL")) {
+                val sig = LockedSignal(
+                    id = "${tf}_${bar.time}_$finalAct", timeframe = tf, barTime = bar.time,
+                    timeStr = AppStore.nowUz(), action = finalAct, confidence = conf.toInt(),
+                    entry = entry, extremePrice = AppStore.safeD(extPrice),
+                    sl = sl, tp = tp, slDist = AppStore.safeD(slDist), tpDist = AppStore.safeD(tpDist),
+                    rr = AppStore.safeD(AppStore.rrRatio), reason = reason, supporting = sup, status = "FAOL"
+                )
+                AppStore.lockSignal(sig)
+                onNewSignal(sig)
+            }
+        }
+    }
+
+    fun sendTelegram(text: String) {
+        if (AppStore.tgToken.isBlank() || AppStore.tgChatId.isBlank()) return
+        try {
+            val body = JSONObject().apply {
+                put("chat_id", AppStore.tgChatId); put("text", text); put("parse_mode", "HTML")
+            }.toString()
+            httpPostJson("https://api.telegram.org/bot${AppStore.tgToken}/sendMessage", body, 6000)
+        } catch (_: Exception) {}
+    }
+}
+''')
+
+write_file("app/src/main/java/uz/xauusd/aibrain/SignalMonitorService.kt", r'''
+package uz.xauusd.aibrain
+[07.12.2026 18:43] -: import android.app.*
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.RingtoneManager
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+class SignalMonitorService : Service() {
+    companion object {
+        const val CH_BG = "xauusd_bg_ch"
+        const val CH_ALERT = "xauusd_alert_ch"
+        private val wakeQueue = LinkedBlockingQueue<Boolean>(4)
+        @Volatile var isRunning = false
+
+        fun wakeFastLoop() {
+            wakeQueue.clear()
+            wakeQueue.offer(true)
+        }
+    }
+
+    private val fastExec = Executors.newSingleThreadExecutor()
+    private val slowExec = Executors.newSingleThreadExecutor()
+    @Volatile private var alive = true
+
+    override fun onCreate() {
+        super.onCreate()
+        AppStore.init(applicationContext)
+        createChannels()
+        val notif = buildBgNotif("XAU/USD AI 24/7 fonda ishlamoqda...")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(1001, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(1001, notif)
+        }
+        isRunning = true
+        startLoops()
+    }
+
+    private fun startLoops() {
+        // 1. TEZKOR OQIM (Jonli Spot Narx + Tanlangan Taymfrem Shamlari + Signal)
+        fastExec.execute {
+            while (alive) {
+                try {
+                    val tf = AppStore.timeframe
+                    val (spot, src) = NetAndQuant.fetchRealSpotXauUsd()
+                    if (spot > 500.0) {
+                        AppStore.liveSpotPrice = spot
+                        AppStore.priceSource = src
+                    }
+                    val cs = NetAndQuant.fetchCalibratedCandles(tf, AppStore.liveSpotPrice, 120)
+                    // Agar foydalanuvchi yuklash vaqtida boshqa TF ga oʻtgan boʻlsa, darhol qayta yuklash!
+                    if (tf != AppStore.timeframe) continue
+
+                    if (cs.isNotEmpty()) {
+                        AppStore.candles = cs
+                        AppStore.loadedTf = tf
+                        if (AppStore.liveSpotPrice <= 0.0) AppStore.liveSpotPrice = cs.last().close
+                        AppStore.lastUpdate = AppStore.nowUz()
+                        AppStore.statusText = "24/7 Faol [${tf.uppercase()}] • ${AppStore.priceSource}"
+
+                        // Faol savdo TP/SL tekshiruvi
+                        val act = AppStore.activeTrade
+                        val p = AppStore.liveSpotPrice
+                        if (act != null && act.timeframe == tf && p > 500.0) {
+                            val out = if (act.action == "BUY") {
+                                if (p >= act.tp) "WIN" else if (p <= act.sl) "LOSS" else null
+                            } else {
+                                if (p <= act.tp) "WIN" else if (p >= act.sl) "LOSS" else null
+                            }
+                            if (out != null) {
+                                AppStore.recordOutcome(act, out)
+                                AppStore.activeTrade = null
+                                val t = if (out == "WIN") "🎯 YAGONA TP URILDI!" else "🛡️ KICHIK SL YOPILDI"
+                                val m = "[${tf.uppercase()}] ${act.action} Kirish: $${act.entry} -> Chiqish: $${AppStore.safeD(p)}"
+                                AppStore.addNotif(out, t, m)
+                                pushAndroidAlert(t, m)
+                                NetAndQuant.sendTelegram("<b>$t</b>\n$m")
+                            }
+                        }
+
+                        // Quant + FVG + Impuls + No-Repaint tahlil
+                        NetAndQuant.evaluateAndMaybeSignal(cs, AppStore.htfCandles, tf) { sig ->
+[07.12.2026 18:43] -: val title = "🚨 XAU/USD [${sig.timeframe.uppercase()}] ${sig.action} SIGNAL!"
+                            val msg = "KIRISH: $${sig.entry} | SL: $${sig.sl} (-$${sig.slDist}) | YAGONA TP: $${sig.tp} (+$${sig.tpDist}, 1:${sig.rr})"
+                            AppStore.addNotif(sig.action, title, msg)
+                            pushAndroidAlert(title, msg)
+                            NetAndQuant.sendTelegram("<b>$title</b>\n$msg\n🧠 ${sig.reason}")
+                        }
+                        updateBgNotif("XAU/USD: $${AppStore.safeD(AppStore.liveSpotPrice)} [${tf.uppercase()}]")
+                    }
+                } catch (e: Exception) {
+                    AppStore.statusText = "Qayta ulanmoqda..."
+                }
+                try {
+                    wakeQueue.poll(4000, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {}
+            }
+        }
+
+        // 2. SEKIN OQIM (HTF, DXY, US10Y, Orderbook, Banklar, Taqvim) — Taymfremni HECH QACHON bloklamaydi!
+        slowExec.execute {
+            var tick = 0
+            while (alive) {
+                try {
+                    val htf = AppStore.HTF_MAP[AppStore.timeframe] ?: "1h"
+                    val hcs = NetAndQuant.fetchCalibratedCandles(htf, AppStore.liveSpotPrice, 70)
+                    if (hcs.isNotEmpty()) AppStore.htfCandles = hcs
+                    NetAndQuant.fetchOrderbook(AppStore.liveSpotPrice)
+                    NetAndQuant.fetchMacroDxyAndUs10y()
+
+                    if (tick % 6 == 0) NetAndQuant.fetchCalendar()
+                    if (tick % 4 == 0) NetAndQuant.fetchNewsAndBanks()
+
+                    // Yangilik ogohlantirishi
+                    val nowSec = System.currentTimeMillis() / 1000L
+                    val win = AppStore.newsAlertMin * 60L
+                    for (ev in AppStore.calEvents) {
+                        val left = ev.tsSec - nowSec
+                        if (ev.impact == "High" && left in 1..win && ev.id !in AppStore.notifiedNewsIds) {
+                            AppStore.notifiedNewsIds.add(ev.id)
+                            val msg = "${ev.title} (${ev.timeUz}) — ${AppStore.formatCountdown(left)}"
+                            AppStore.addNotif("NEWS", "⏰ MUHIM USD YANGILIGI!", msg)
+                            pushAndroidAlert("⏰ MUHIM USD YANGILIGI!", msg)
+                            NetAndQuant.sendTelegram("⏰ <b>MUHIM YANGILIK!</b>\n$msg")
+                        }
+                    }
+                    tick++
+                } catch (_: Exception) {}
+                try { Thread.sleep(30000) } catch (_: InterruptedException) {}
+            }
+        }
+    }
+
+    private fun createChannels() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(CH_BG, "XAU/USD 24/7 Fon", NotificationManager.IMPORTANCE_LOW))
+            val alertCh = NotificationChannel(CH_ALERT, "XAU/USD BUY/SELL Signallar", NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 350, 150, 350)
+            }
+            nm.createNotificationChannel(alertCh)
+        }
+    }
+
+    private fun buildBgNotif(text: String): Notification {
+        val pi = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CH_BG)
+            .setSmallIcon(R.drawable.ic_notif)
+            .setContentTitle("XAU/USD AI Brain v6")
+            .setContentText(text)
+            .setContentIntent(pi)
+            .setOngoing(true)
+            .build()
+    }
+
+    private fun updateBgNotif(text: String) {
+        try {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.notify(1001, buildBgNotif(text))
+        } catch (_: Exception) {}
+    }
+[07.12.2026 18:43] -: fun pushAndroidAlert(title: String, msg: String) {
+        try {
+            val pi = PendingIntent.getActivity(
+                this, 1, Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val sound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            val n = NotificationCompat.Builder(this, CH_ALERT)
+                .setSmallIcon(R.drawable.ic_notif)
+                .setContentTitle(title)
+                .setContentText(msg)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(msg))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setSound(sound)
+                .setVibrate(longArrayOf(0, 350, 150, 350))
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.notify((System.currentTimeMillis() % 90000).toInt() + 2000, n)
+        } catch (_: Exception) {}
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onDestroy() {
+        alive = false; isRunning = false
+        fastExec.shutdownNow(); slowExec.shutdownNow()
+        super.onDestroy()
+    }
+    override fun onBind(intent: Intent?): IBinder? = null
+}
+''')
+
+write_file("app/src/main/java/uz/xauusd/aibrain/MainActivity.kt", r'''
+package uz.xauusd.aibrain
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.provider.Settings
+import android.webkit.*
+import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
+import java.net.URLEncoder
+
+class MainActivity : AppCompatActivity() {
+    private lateinit var webView: WebView
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        AppStore.init(applicationContext)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
+            }
+        }
+
+        val svcIntent = Intent(this, SignalMonitorService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(svcIntent) else startService(svcIntent)
+
+        webView = WebView(this).apply {
+            settings.javaScriptEnabled = true
+            settings.domStorageEnabled = true
+            settings.allowFileAccess = true
+            settings.useWideViewPort = true
+            settings.loadWithOverviewMode = true
+            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+            setBackgroundColor(0xFF070B12.toInt())
+            addJavascriptInterface(WebBridge(), "AndroidBridge")
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
+                    val url = request?.url?.toString() ?: return false
+                    if (url.startsWith("obsidian://")  url.startsWith("http://")  url.startsWith("https://")) {
+                        openExternalUri(url)
+                        return true
+                    }
+                    return false
+                }
+            }
+            loadUrl("file:///android_asset/dashboard.html")
+        }
+        setContentView(webView)
+    }
