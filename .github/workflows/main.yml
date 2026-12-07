@@ -1,0 +1,6 @@
+<html>
+<style>
+   div{min-height:1em;}
+</style>
+<body>name: Build XAUUSD AI Android APK<br/><br/>on:<br/>  push:<br/>    branches: [ main ]<br/>  workflow_dispatch:<br/><br/>jobs:<br/>  build-apk:<br/>    runs-on: ubuntu-latest<br/>    steps:<br/>      - name: Kodlarni yuklab olish<br/>        uses: actions/checkout@v4<br/><br/>      - name: JDK 17 oʻrnatish<br/>        uses: actions/setup-java@v4<br/>        with:<br/>          distribution: &#39;temurin&#39;<br/>          java-version: &#39;17&#39;<br/><br/>      - name: Android SDK sozlash<br/>        uses: android-actions/setup-android@v3<br/><br/>      - name: Gradle 8.7 sozlash<br/>        uses: gradle/actions/setup-gradle@v4<br/>        with:<br/>          gradle-version: &#39;8.7&#39;<br/><br/>      - name: Debug APK yigʻish<br/>        run: gradle assembleDebug --no-daemon --stacktrace<br/><br/>      - name: Tayyor APK faylni saqlash<br/>        uses: actions/upload-artifact@v4<br/>        with:<br/>          name: XAUUSD_AI_Obsidian_v5_APK<br/>          path: app/build/outputs/apk/debug/app-debug.apk<br/></body>
+</html>
