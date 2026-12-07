@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APK v7
 on: [push, workflow_dispatch]
 jobs:
   build:
@@ -12,11 +12,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - name: Extract ZIP
-        run: python3 -c "import glob,os,zipfile; z=sorted(glob.glob('*.zip'),key=os.path.getmtime)[-1]; print(z); zipfile.ZipFile(z).extractall('src')"
+      - name: Extract v7
+        run: python3 -c "import glob,zipfile; zipfile.ZipFile(glob.glob('*v7*.zip')[0]).extractall('/tmp/b')"
       - name: Build Debug APK
-        run: gradle -p src assembleDebug --no-daemon --console=plain
+        run: python3 /tmp/b/build_apk.py
       - uses: actions/upload-artifact@v4
         with:
-          name: XAUUSD_AI_v6_APK
-          path: src/app/build/outputs/apk/debug/app-debug.apk
+          name: XAUUSD_AI_v7_APK
+          path: /tmp/b/XAUUSD_AI_v7.apk
