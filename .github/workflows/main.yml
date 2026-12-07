@@ -23,11 +23,37 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build Debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Auto-Prepare and Build Debug APK
+        run: |
+          ZIP_FILE=$(find . -maxdepth 2 -iname "*CLEAN*.zip" | head -n 1)
+          if [ -z "$ZIP_FILE" ]; then
+            ZIP_FILE=$(find . -maxdepth 2 -iname "*APK*.zip" | head -n 1)
+          fi
+          if [ -n "$ZIP_FILE" ]; then
+            echo "ZIP topildi: $ZIP_FILE — avtomatik ochilmoqda..."
+            rm -rf build_src
+            mkdir -p build_src
+            unzip -o "$ZIP_FILE" -d build_src
+            SETTINGS_PATH=$(find build_src -name "settings.gradle.kts" | head -n 1)
+            cd "$(dirname "$SETTINGS_PATH")"
+          else
+            SETTINGS_PATH=$(find . -name "settings.gradle.kts" | head -n 1)
+            if [ -z "$SETTINGS_PATH" ]; then
+              echo "XATO: settings.gradle.kts yoki ZIP topilmadi!"
+              ls -la
+              exit 1
+            fi
+            cd "$(dirname "$SETTINGS_PATH")"
+          fi
+
+          echo "Loyiha papkasi: $(pwd)"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          gradle assembleDebug --no-daemon --console=plain
+          mkdir -p "$GITHUB_WORKSPACE/apk_out"
+          cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/apk_out/XAUUSD_AI_Obsidian_v5.apk"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: XAUUSD_AI_Obsidian_v5_APK
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: apk_out/XAUUSD_AI_Obsidian_v5.apk
