@@ -12,8 +12,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.7
-      - run: rm -rf s && mkdir -p s && Z=$(ls -t *.zip 2>/dev/null | head -n 1) && (test -n "$Z"  (echo NO_ZIP && ls -la && exit 1)) && unzip -q -o "$Z" -d s && D=$(dirname "$(find s -name settings.gradle.kts | head -n 1)") && cd "$D" && (yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1  true) && (gradle assembleDebug --no-daemon --console=plain >/tmp/g.log 2>&1 || (tail -n 45 /tmp/g.log && exit 1)) && mkdir -p "$GITHUB_WORKSPACE/out" && cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/out/XAUUSD_AI_v6.apk"
+      - name: Extract ZIP
+        run: python3 -c "import glob,os,zipfile; z=sorted(glob.glob('*.zip'),key=os.path.getmtime)[-1]; print(z); zipfile.ZipFile(z).extractall('src')"
+      - name: Build Debug APK
+        run: gradle -p src assembleDebug --no-daemon --console=plain
       - uses: actions/upload-artifact@v4
         with:
           name: XAUUSD_AI_v6_APK
-          path: out/XAUUSD_AI_v6.apk
+          path: src/app/build/outputs/apk/debug/app-debug.apk
